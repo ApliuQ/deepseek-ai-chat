@@ -127,6 +127,40 @@ test('generate_image splits count into single-image requests and reports results
   assert.equal(JSON.stringify(result).includes('secret'), false)
 })
 
+test('local network hint for image downloads is limited to the configured API origin', async () => {
+  const calls = []
+  const root = 'http://intranet.example.com/v1'
+  const sameOrigin = 'http://intranet.example.com/result.png'
+  const otherOrigin = 'http://intranet.example.com:8080/result.png'
+  const api = await loadApi({
+    pageProtocol: 'https:',
+    fetch: async (url, init) => {
+      calls.push({ url, hint: init.targetAddressSpace, authorization: init.headers?.Authorization })
+      return url.endsWith('/images/generations')
+        ? Response.json({ data: [{ url: calls.length === 1 ? sameOrigin : otherOrigin }] })
+        : new Response(png(1024, 1024), { headers: { 'Content-Type': 'image/png' } })
+    },
+  })
+  for (let index = 0; index < 2; index++) {
+    const { result } = await drive(
+      api.runImageTool(
+        call('generate_image', { prompt: 'A red fox' }),
+        index,
+        createHost({ root }).host,
+        new AbortController().signal
+      )
+    )
+    assert.equal(result.status, 'success')
+  }
+  const post = { url: `${root}/images/generations`, hint: 'local', authorization: 'Bearer secret' }
+  assert.deepEqual(calls, [
+    post,
+    { url: sameOrigin, hint: 'local', authorization: undefined },
+    post,
+    { url: otherOrigin, hint: undefined, authorization: undefined },
+  ])
+})
+
 test('edit_image sends the target first and falls back to multipart after a JSON 400', async () => {
   const requests = []
   const api = await loadApi({

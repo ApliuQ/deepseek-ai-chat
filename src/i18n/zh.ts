@@ -81,6 +81,10 @@ export const zh = {
   customRequestUnknownUrl: '无效地址',
   customRequestHttpReason: '服务返回 HTTP {status}',
   customRequestNetworkReason: '网络连接失败，或请求被浏览器拦截。请检查网络后重试',
+  customApiCorsReason:
+    '网络连接失败，或请求被浏览器拦截。请检查 API 是否可达及其 CORS 配置是否允许此站点',
+  customApiLocalNetworkReason:
+    'HTTPS 页面连接 HTTP 内网 API 需要 Chrome 或 Edge 142+，并在浏览器弹窗中允许访问本地网络。请同时确认 API 的 CORS 配置允许此站点',
   customRequestTimeoutReason: '请求超时，请稍后重试',
   customRequestResponseReason: '服务未返回可用的响应，请重试',
   customSearchUnsupported: '当前模型不支持联网搜索',

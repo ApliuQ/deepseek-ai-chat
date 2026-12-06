@@ -1,4 +1,4 @@
-import { ApiError, request } from './client.js'
+import { ApiError, request, requestCustomApi } from './client.js'
 import { getApiOrigin, getApiProvider, getOpenaiRoot, useSettings } from '../settings.js'
 import { blobDataUrl } from './openaiAttachments.js'
 
@@ -37,7 +37,7 @@ export const transcribe = async (
     signal?.throwIfAborted()
     const data = (await blobDataUrl(audio)).split(',', 2)[1]
     signal?.throwIfAborted()
-    const response = await request(`${getOpenaiRoot(baseUrl)}/chat/completions`, {
+    const response = await requestCustomApi(`${getOpenaiRoot(baseUrl)}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -110,7 +110,7 @@ export const synthesize = async (
 ): Promise<ReadableStream<Uint8Array>> => {
   const { baseUrl } = useSettings.getState()
   const openai = getApiProvider(baseUrl) === 'openai'
-  const response = await request(
+  const response = await (openai ? requestCustomApi : request)(
     openai ? `${getOpenaiRoot(baseUrl)}/audio/speech` : `${toolsBaseUrl()}/tts`,
     {
       method: 'POST',

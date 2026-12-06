@@ -15,20 +15,23 @@ export const useApiKeyForm = (
   const [verifying, setVerifying] = useState(false)
   const [failure, setFailure] = useState(initialFailure)
   const cause = failure?.cause
+  const localMessage = cause instanceof ApiError ? cause.localMessage : undefined
+  const condition = classifyApiError(cause)
   const error =
     failure === null
       ? null
-      : classifyApiError(cause) === 'unauthorized'
+      : condition === 'unauthorized'
         ? t('apiKeyInvalid')
-        : classifyApiError(cause) === 'network'
-          ? t('commonNetworkErrorToast')
+        : condition === 'network'
+          ? localMessage
+            ? t(localMessage.key, localMessage.params)
+            : t('commonNetworkErrorToast')
           : t('apiKeyVerificationFailed', {
-              message:
-                cause instanceof ApiError && cause.localMessage
-                  ? t(cause.localMessage.key, cause.localMessage.params)
-                  : cause instanceof Error
-                    ? cause.message
-                    : String(cause),
+              message: localMessage
+                ? t(localMessage.key, localMessage.params)
+                : cause instanceof Error
+                  ? cause.message
+                  : String(cause),
             })
 
   const submit = async () => {

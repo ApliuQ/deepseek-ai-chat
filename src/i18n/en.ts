@@ -88,6 +88,10 @@ export const en = {
   customRequestHttpReason: 'the service returned HTTP {status}',
   customRequestNetworkReason:
     'the connection failed or the browser blocked the request. Check your connection and try again',
+  customApiCorsReason:
+    'the connection failed or the browser blocked the request. Check that the API is reachable and that its CORS configuration allows this site',
+  customApiLocalNetworkReason:
+    'an HTTPS page connecting to an HTTP local API requires Chrome or Edge 142+ and the browser’s local network permission. Choose Allow in the browser prompt, and check that the API’s CORS configuration allows this site',
   customRequestTimeoutReason: 'the request timed out. Please try again',
   customRequestResponseReason: 'the service did not return a usable response. Please try again',
   customSearchUnsupported: 'This model does not support web search',

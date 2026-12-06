@@ -10,6 +10,7 @@ const load = async ({
   embedded = false,
   ancestor,
   referrer = '',
+  pageProtocol,
 } = {}) => {
   const cache = new Map(Object.entries(saved))
   const calls = []
@@ -21,6 +22,7 @@ const load = async ({
     __API_ORIGIN__: 'https://api.deepseek.com',
     window,
     document: { referrer },
+    location: pageProtocol ? { protocol: pageProtocol } : undefined,
     URL,
     URLSearchParams,
     navigator: { language: 'en-US' },
@@ -105,6 +107,70 @@ test('defaults, normalized providers and versioned roots', async () => {
   assert.equal(api.getApiProvider('https://other.test'), 'openai')
   assert.equal(api.getOpenaiRoot(' https://other.test/// '), 'https://other.test/v1')
   assert.equal(api.getOpenaiRoot('https://other.test/api/v2/'), 'https://other.test/api/v2')
+})
+
+test('HTTPS pages label configured HTTP and known local HTTPS API targets', async () => {
+  const https = await load({ pageProtocol: 'https:' })
+  const http = await load({ pageProtocol: 'http:' })
+  const init = { method: 'GET', headers: { Authorization: 'Bearer test' } }
+  for (const url of [
+    'http://intranet.example.com',
+    'http://192.168.1.20',
+    'https://10.0.0.20',
+    'https://172.16.0.20',
+    'https://172.31.0.20',
+    'https://192.168.1.20',
+    'https://169.254.1.20',
+    'https://[fd00::1]',
+    'https://[fe80::1]',
+    'https://gateway.local',
+  ]) {
+    const local = https.customApiRequestInit(url, init)
+    assert.equal(local.targetAddressSpace, 'local', url)
+    assert.equal(local.headers, init.headers, url)
+    assert.equal(http.customApiRequestInit(url, init), init, url)
+  }
+  for (const url of [
+    'http://127.0.0.1',
+    'http://localhost.',
+    'http://[::1]',
+    'https://127.0.0.1',
+    'https://localhost',
+    'https://[::1]',
+    'https://intranet.example.com',
+    'https://172.15.0.20',
+    'https://172.32.0.20',
+    'https://localhost.example.com',
+    'data:text/plain,ok',
+    'invalid',
+  ]) {
+    assert.equal(https.customApiRequestInit(url, init), init, url)
+  }
+  assert.equal('targetAddressSpace' in init, false)
+  const response = await fetch(
+    'data:text/plain,ok',
+    https.customApiRequestInit('http://intranet.example.com', {})
+  )
+  assert.equal(await response.text(), 'ok')
+})
+
+test('model verification labels custom requests and reports the appropriate browser guidance', async () => {
+  const api = await load({ pageProtocol: 'https:' })
+  for (const base of ['http://intranet.example.com', 'https://api.deepseek.com']) {
+    api.respond(Response.json({ data: [{ id: 'model' }] }))
+    await api.verifyApiKey('key', base)
+  }
+  assert.equal(api.calls[0][1].targetAddressSpace, 'local')
+  assert.equal(api.calls[1][1].targetAddressSpace, undefined)
+  assert.equal(
+    api.customApiNetworkReason('http://intranet.example.com'),
+    'customApiLocalNetworkReason'
+  )
+  assert.equal(api.customApiNetworkReason('https://intranet.example.com'), 'customApiCorsReason')
+  assert.equal(
+    (await load({ pageProtocol: 'http:' })).customApiNetworkReason('http://intranet.example.com'),
+    'customApiCorsReason'
+  )
 })
 
 test('iframe origins, referrer fallback, query aliases and cache precedence', async () => {

@@ -1,5 +1,5 @@
 import { translate, type TranslationKey } from '../../i18n/index.js'
-import { ApiError, request, type ApiErrorKind } from './client.js'
+import { ApiError, customApiNetworkReason, requestCustomApi, type ApiErrorKind } from './client.js'
 import { captureResponseDetails } from './responseDetails.js'
 
 type Operation = 'customModelRequest' | 'customExaSearch' | 'customReadWebpage'
@@ -62,7 +62,9 @@ export const customRequestError = (
       : timeout
         ? 'customRequestTimeoutReason'
         : kind === 'network'
-          ? 'customRequestNetworkReason'
+          ? operation === 'customModelRequest'
+            ? customApiNetworkReason(url)
+            : 'customRequestNetworkReason'
           : 'customRequestResponseReason'
   return new ApiError(
     kind,
@@ -80,7 +82,7 @@ export const customRequestError = (
 }
 
 const sendCustomModelRequest = (url: string, apiKey: string, init: RequestInit) =>
-  request(
+  requestCustomApi(
     url,
     {
       ...init,

@@ -1,4 +1,4 @@
-import { ApiError } from './client.js'
+import { ApiError, customApiNetworkReason, customApiRequestInit } from './client.js'
 import type { OpenaiToolCall } from './openaiSearch.js'
 import type {
   GeneratedImage,
@@ -309,15 +309,18 @@ const postImage = async (
     const payload = body()
     let response: Response | undefined
     try {
-      response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${host.apiKey}`,
-          ...(typeof payload === 'string' ? { 'Content-Type': 'application/json' } : {}),
-        },
-        body: payload,
-        signal: controller.signal,
-      })
+      response = await fetch(
+        url,
+        customApiRequestInit(url, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${host.apiKey}`,
+            ...(typeof payload === 'string' ? { 'Content-Type': 'application/json' } : {}),
+          },
+          body: payload,
+          signal: controller.signal,
+        })
+      )
     } catch {
       signal.throwIfAborted()
     } finally {
@@ -331,7 +334,7 @@ const postImage = async (
       if (response) {
         return response
       }
-      throw new ApiError('network', `图片服务请求失败：${url}`)
+      throw new ApiError('network', { key: customApiNetworkReason(url) })
     }
     await wait(IMAGE_RETRY_DELAY * 2 ** attempt, signal)
   }
@@ -356,7 +359,7 @@ const base64Blob = (value: string) => {
 }
 
 /** 解析 data[0].b64_json 或 data[0].url；图片地址不携带 API Key */
-const readImage = async (response: Response, signal: AbortSignal): Promise<Blob> => {
+const readImage = async (response: Response, root: string, signal: AbortSignal): Promise<Blob> => {
   if (!response.ok) {
     throw new ApiError('http', await errorMessage(response), response.status)
   }
@@ -367,8 +370,18 @@ const readImage = async (response: Response, signal: AbortSignal): Promise<Blob>
   if (typeof item?.b64_json === 'string' && item.b64_json) {
     return base64Blob(item.b64_json)
   }
-  if (typeof item?.url === 'string' && /^(https?:|data:)/.test(item.url)) {
-    const image = await fetch(item.url, { signal })
+  const url = item?.url
+  if (typeof url === 'string' && /^(https?:|data:)/.test(url)) {
+    const sameOrigin = new URL(url).origin === new URL(root).origin
+    const image = await fetch(
+      url,
+      sameOrigin ? customApiRequestInit(url, { signal }) : { signal }
+    ).catch((error) => {
+      if (!sameOrigin || signal.aborted) {
+        throw error
+      }
+      throw new ApiError('network', { key: customApiNetworkReason(url) })
+    })
     if (!image.ok) {
       throw new ApiError('http', `图片下载失败：HTTP ${image.status}`, image.status)
     }
@@ -397,7 +410,7 @@ const requestImage = async (
   }
   if (!inputs.length) {
     const response = await postImage(host, 'generations', () => JSON.stringify(fields), signal)
-    return readImage(response, signal)
+    return readImage(response, host.root, signal)
   }
   const json = await postImage(
     host,
@@ -407,7 +420,7 @@ const requestImage = async (
     signal
   )
   if (json.status !== 400 && json.status !== 415) {
-    return readImage(json, signal)
+    return readImage(json, host.root, signal)
   }
   const multipart = await postImage(
     host,
@@ -424,7 +437,7 @@ const requestImage = async (
     },
     signal
   )
-  return readImage(multipart, signal)
+  return readImage(multipart, host.root, signal)
 }
 
 const parseArgs = (call: OpenaiToolCall): Record<string, unknown> => {
