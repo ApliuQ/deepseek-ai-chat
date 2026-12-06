@@ -95,6 +95,64 @@ export const request = async (
   return response
 }
 
+const parseApiUrl = (url: string): URL | undefined => {
+  try {
+    return new URL(url)
+  } catch {
+    return undefined
+  }
+}
+
+const isLoopback = (host: string) =>
+  /(?:^|\.)localhost$/.test(host) ||
+  /^127\.\d+\.\d+\.\d+$/.test(host) ||
+  /^\[(?:::1|::ffff:7f[\da-f]{2}:[\da-f]{1,4})\]$/.test(host)
+
+const isLocalHost = (host: string) =>
+  host.endsWith('.local') ||
+  /^(?:10\.\d+|169\.254|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d+\.\d+$/.test(host) ||
+  /^\[(?:f[cd][\da-f]{2}|fe[89ab][\da-f]):/.test(host)
+
+type LocalNetworkRequestInit = RequestInit & { targetAddressSpace?: 'local' }
+
+export const customApiRequestInit = (url: string, init: RequestInit): LocalNetworkRequestInit => {
+  if (globalThis.location?.protocol !== 'https:') {
+    return init
+  }
+  const target = parseApiUrl(url)
+  const host = target?.hostname.replace(/\.$/, '')
+  // Chrome uses a separate address space for loopback and recognizes its URLs without a hint.
+  if (
+    target &&
+    host &&
+    !isLoopback(host) &&
+    (target.protocol === 'http:' || (target.protocol === 'https:' && isLocalHost(host)))
+  ) {
+    return { ...init, targetAddressSpace: 'local' }
+  }
+  return init
+}
+
+export const customApiNetworkReason = (url: string) =>
+  globalThis.location?.protocol === 'https:' && parseApiUrl(url)?.protocol === 'http:'
+    ? 'customApiLocalNetworkReason'
+    : 'customApiCorsReason'
+
+export const requestCustomApi = async (
+  url: string,
+  init: RequestInit,
+  capture?: (body: string, status: number) => ResponseDetails | undefined
+): Promise<Response> => {
+  try {
+    return await request(url, customApiRequestInit(url, init), capture)
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'network') {
+      throw new ApiError('network', { key: customApiNetworkReason(url) })
+    }
+    throw error
+  }
+}
+
 const anthropicHeaders = (apiKey: string, beta: boolean): Record<string, string> => ({
   // DeepSeek 兼容接口的鉴权方式，也可使用 Authorization: Bearer。
   'x-api-key': apiKey,
@@ -110,7 +168,7 @@ export const verifyApiKey = async (
 ): Promise<string[]> => {
   const openai = getApiProvider(baseUrl) === 'openai'
   const root = openai ? getOpenaiRoot(baseUrl) : normalizeBaseUrl(__API_ORIGIN__)
-  const response = await request(`${root}/models`, {
+  const response = await (openai ? requestCustomApi : request)(`${root}/models`, {
     method: 'GET',
     headers: { Authorization: `Bearer ${apiKey}` },
     signal,

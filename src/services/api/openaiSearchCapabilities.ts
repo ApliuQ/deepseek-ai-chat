@@ -1,4 +1,4 @@
-import { request } from './client.js'
+import { requestCustomApi } from './client.js'
 import { requestCustomModelWithTokenLimit } from './customRequest.js'
 
 export type SearchMethod = 'chat' | 'responses' | 'client'
@@ -42,7 +42,7 @@ const probe = async (root: string, apiKey: string, model: string): Promise<Searc
               512,
               controller.signal
             )
-          : await request(`${root}/responses`, {
+          : await requestCustomApi(`${root}/responses`, {
               method: 'POST',
               headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
               signal: controller.signal,

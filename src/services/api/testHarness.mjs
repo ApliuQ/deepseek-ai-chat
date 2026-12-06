@@ -10,6 +10,7 @@ export const loadApi = async ({
   clientSource,
   storage,
   document,
+  pageProtocol,
   locale = zh,
 } = {}) => {
   const context = vm.createContext({
@@ -24,6 +25,7 @@ export const loadApi = async ({
     atob,
     DOMParser,
     document,
+    location: pageProtocol ? { protocol: pageProtocol } : undefined,
     AbortController,
     ReadableStream,
     setTimeout,
